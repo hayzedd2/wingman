@@ -117,6 +117,51 @@ describe('OpenAICompatibleProvider', () => {
     ).rejects.toMatchObject({ kind: 'bad_response' });
   });
 
+  it('reads Cloudflare wrapped choices in result.choices', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        result: { choices: [{ message: { content: 'Cloudflare wrapped answer.' } }] },
+        success: true,
+      }),
+    );
+    const result = await makeProvider().generate(messages, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result).toBe('Cloudflare wrapped answer.');
+  });
+
+  it('reads Cloudflare native response format in result.response', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        result: { response: 'Cloudflare native response.' },
+        success: true,
+      }),
+    );
+    const result = await makeProvider().generate(messages, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result).toBe('Cloudflare native response.');
+  });
+
+  it('extracts Cloudflare error array with status 200 and captures debug info', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        errors: [{ code: 1000, message: "Model '@cf/openai/gpt-oss-120b' not found" }],
+        success: false,
+        result: null,
+      }),
+    );
+    const caught = await makeProvider()
+      .generate(messages, { fetchImpl: fetchImpl as unknown as typeof fetch })
+      .catch((e: unknown) => e);
+
+    expect(caught).toBeInstanceOf(ProviderError);
+    const error = caught as ProviderError;
+    expect(error.message).toContain("Model '@cf/openai/gpt-oss-120b' not found");
+    expect(error.debugInfo?.url).toBe('https://api.example.com/v1/chat/completions');
+    expect(error.debugInfo?.responseBody).toContain('Model');
+  });
+
   it('rejects an incomplete configuration before making a request', async () => {
     const fetchImpl = vi.fn();
     await expect(

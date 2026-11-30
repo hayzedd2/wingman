@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PresetId, Settings } from '../../../lib/types';
 import { PRESETS, getPreset } from '../../../lib/presets';
-import { errorMessage } from '../../../lib/errors';
+import { errorMessage, ProviderError, type ProviderDebugInfo } from '../../../lib/errors';
 import { friendlyOrigin, requestApiPermission } from '../../../lib/permissions';
 import { createProvider } from '../../../lib/provider';
 import { Button, Card, InlineError, SectionLabel, Spinner, cn } from './ui';
@@ -50,6 +50,8 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [testDebug, setTestDebug] = useState<ProviderDebugInfo | null>(null);
+  const [showTestDebug, setShowTestDebug] = useState(false);
 
   const preset = getPreset(draft.presetId);
 
@@ -104,10 +106,12 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
     const problem = validate(draft);
     if (problem) {
       setError(problem);
+      setTestDebug(null);
       return;
     }
     setError(null);
     setStatus(null);
+    setTestDebug(null);
     setTesting(true);
     try {
       const granted = await requestApiPermission(draft.baseUrl);
@@ -122,7 +126,13 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
       );
       setStatus(`Connection works. The model replied: “${reply.slice(0, 80)}”`);
     } catch (caught) {
-      setError(errorMessage(caught));
+      if (caught instanceof ProviderError) {
+        setError(caught.message);
+        setTestDebug(caught.debugInfo ?? null);
+      } else {
+        setError(errorMessage(caught));
+        setTestDebug(null);
+      }
     } finally {
       setTesting(false);
     }
@@ -279,6 +289,44 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
           access to every site.
         </p>
         {error && <InlineError>{error}</InlineError>}
+        {testDebug && (
+          <div className="mt-2.5">
+            <button
+              type="button"
+              onClick={() => setShowTestDebug((prev) => !prev)}
+              className="text-xs font-medium text-accent hover:underline"
+            >
+              {showTestDebug ? 'Hide debug details ▲' : 'Show debug details ▼'}
+            </button>
+            {showTestDebug && (
+              <div className="mt-2 border border-line bg-paper/60 p-2.5 text-xs">
+                {testDebug.url && (
+                  <p className="break-all text-[11px] text-muted">
+                    <span className="font-medium text-ink">Endpoint:</span> {testDebug.url}
+                  </p>
+                )}
+                {testDebug.model && (
+                  <p className="mt-1 text-[11px] text-muted">
+                    <span className="font-medium text-ink">Model:</span> {testDebug.model}
+                  </p>
+                )}
+                {testDebug.status !== undefined && (
+                  <p className="mt-1 text-[11px] text-muted">
+                    <span className="font-medium text-ink">HTTP Status:</span> {testDebug.status}
+                  </p>
+                )}
+                {testDebug.responseBody && (
+                  <div className="mt-2">
+                    <p className="text-[10px] font-semibold uppercase text-muted">Raw Provider Response:</p>
+                    <pre className="mt-1 max-h-40 overflow-y-auto border border-line bg-card p-2 text-[10px] font-mono leading-snug text-ink whitespace-pre-wrap break-all">
+                      {testDebug.responseBody}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {status && (
           <p className="mt-3 border border-accent/25 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-accent-dark">
             {status}

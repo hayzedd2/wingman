@@ -25,6 +25,7 @@ import {
 import type {
   ActionId,
   Answer,
+  AppError,
   CvRecord,
   JobSnapshot,
   Settings,
@@ -56,7 +57,7 @@ export default function App() {
   const [jobError, setJobError] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
   const [actionLoading, setActionLoading] = useState<ActionId | 'custom' | null>(null);
-  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [answerError, setAnswerError] = useState<AppError | string | null>(null);
   const [lastRequest, setLastRequest] = useState<PendingRequest | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -248,6 +249,12 @@ export default function App() {
     } catch (error) {
       if (controller.signal.aborted) {
         setAnswerError('Request cancelled.');
+      } else if (error instanceof ProviderError) {
+        setAnswerError({
+          message: errorMessage(error),
+          detail: error.detail,
+          debugInfo: error.debugInfo,
+        });
       } else {
         setAnswerError(errorMessage(error));
       }

@@ -12,16 +12,31 @@ export type ProviderErrorKind =
   | 'config'
   | 'unknown';
 
+export interface ProviderDebugInfo {
+  url?: string;
+  model?: string;
+  status?: number;
+  responseBody?: string;
+  requestBody?: string;
+}
+
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;
   readonly status?: number;
   readonly retryAfterSeconds?: number;
   readonly detail?: string;
+  readonly debugInfo?: ProviderDebugInfo;
 
   constructor(
     kind: ProviderErrorKind,
     message: string,
-    options: { status?: number; retryAfterSeconds?: number; detail?: string; cause?: unknown } = {},
+    options: {
+      status?: number;
+      retryAfterSeconds?: number;
+      detail?: string;
+      cause?: unknown;
+      debugInfo?: ProviderDebugInfo;
+    } = {},
   ) {
     super(message);
     this.name = 'ProviderError';
@@ -29,6 +44,7 @@ export class ProviderError extends Error {
     this.status = options.status;
     this.retryAfterSeconds = options.retryAfterSeconds;
     this.detail = options.detail;
+    this.debugInfo = options.debugInfo;
     if (options.cause !== undefined) this.cause = options.cause;
   }
 }
@@ -102,6 +118,7 @@ export function errorForStatus(
   status: number,
   body: string,
   retryAfterSeconds?: number | null,
+  debugInfo?: ProviderDebugInfo,
 ): ProviderError {
   const detail = detailFromBody(body);
   const withDetail = (message: string) => (detail ? `${message} (${detail})` : message);
@@ -110,19 +127,21 @@ export function errorForStatus(
     return new ProviderError('auth', withDetail('The API key was rejected. Check the key in Settings.'), {
       status,
       detail,
+      debugInfo,
     });
   }
   if (status === 404) {
     return new ProviderError(
       'not_found',
       withDetail('The endpoint or model was not found. Check the base URL and model name.'),
-      { status, detail },
+      { status, detail, debugInfo },
     );
   }
   if (status === 400 || status === 422) {
     return new ProviderError('bad_request', withDetail('The provider rejected the request.'), {
       status,
       detail,
+      debugInfo,
     });
   }
   if (status === 429) {
@@ -130,18 +149,20 @@ export function errorForStatus(
       status,
       retryAfterSeconds: retryAfterSeconds ?? undefined,
       detail,
+      debugInfo,
     });
   }
   if (status >= 500) {
     return new ProviderError(
       'server',
       withDetail('The provider is having trouble right now. Try again in a minute.'),
-      { status, detail },
+      { status, detail, debugInfo },
     );
   }
   return new ProviderError('unknown', withDetail(`The provider returned HTTP ${status}.`), {
     status,
     detail,
+    debugInfo,
   });
 }
 

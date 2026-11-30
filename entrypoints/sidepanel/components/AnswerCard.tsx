@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { Answer } from '../../../lib/types';
+import type { Answer, AppError } from '../../../lib/types';
 import { copyText } from '../../../lib/clipboard';
 import { Button, Card, InlineError, Pill, SectionLabel, Spinner } from './ui';
 
 interface AnswerCardProps {
   answer: Answer | null;
   loadingLabel: string | null;
-  error: string | null;
+  error: AppError | string | null;
   canRetry: boolean;
   onClear: () => void;
   onRetry: () => void;
@@ -22,6 +22,8 @@ export default function AnswerCard({
 }: AnswerCardProps) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [showDebug, setShowDebug] = useState(false);
+  const [copiedDebug, setCopiedDebug] = useState(false);
 
   useEffect(() => {
     if (!copied) return;
@@ -40,16 +42,104 @@ export default function AnswerCard({
     }
   }
 
-  if (error) {
+  const errObj: AppError | null = error
+    ? typeof error === 'string'
+      ? { message: error }
+      : error
+    : null;
+
+  async function handleCopyDebug() {
+    if (!errObj) return;
+    const text = [
+      `Error: ${errObj.message}`,
+      errObj.detail ? `Detail: ${errObj.detail}` : '',
+      errObj.debugInfo?.url ? `Endpoint: ${errObj.debugInfo.url}` : '',
+      errObj.debugInfo?.model ? `Model: ${errObj.debugInfo.model}` : '',
+      errObj.debugInfo?.status !== undefined ? `HTTP Status: ${errObj.debugInfo.status}` : '',
+      errObj.debugInfo?.responseBody ? `Response Body:\n${errObj.debugInfo.responseBody}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    await copyText(text);
+    setCopiedDebug(true);
+    setTimeout(() => setCopiedDebug(false), 2000);
+  }
+
+  if (errObj) {
+    const hasDebug = Boolean(errObj.debugInfo || errObj.detail);
     return (
       <Card className="border-warm/30">
         <div className="min-w-0 flex-1">
           <SectionLabel>Couldn’t get an answer</SectionLabel>
-          <p className="mt-1 text-sm leading-relaxed text-ink">{error}</p>
+          <p className="mt-1 text-sm leading-relaxed text-ink">{errObj.message}</p>
+
+          {hasDebug && (
+            <div className="mt-2.5">
+              <button
+                type="button"
+                onClick={() => setShowDebug((prev) => !prev)}
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                {showDebug ? 'Hide debug details ▲' : 'Show debug details ▼'}
+              </button>
+
+              {showDebug && (
+                <div className="mt-2 border border-line bg-paper/60 p-2.5 text-xs">
+                  <div className="mb-2 flex items-center justify-between gap-2 border-b border-line/60 pb-1.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                      Debug Details
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyDebug}
+                      className="text-[11px] font-medium text-accent hover:underline"
+                    >
+                      {copiedDebug ? 'Copied log' : 'Copy log'}
+                    </button>
+                  </div>
+
+                  {errObj.debugInfo?.url && (
+                    <p className="break-all text-[11px] text-muted">
+                      <span className="font-medium text-ink">Endpoint:</span> {errObj.debugInfo.url}
+                    </p>
+                  )}
+                  {errObj.debugInfo?.model && (
+                    <p className="mt-1 text-[11px] text-muted">
+                      <span className="font-medium text-ink">Model:</span> {errObj.debugInfo.model}
+                    </p>
+                  )}
+                  {errObj.debugInfo?.status !== undefined && (
+                    <p className="mt-1 text-[11px] text-muted">
+                      <span className="font-medium text-ink">HTTP Status:</span> {errObj.debugInfo.status}
+                    </p>
+                  )}
+                  {errObj.debugInfo?.responseBody ? (
+                    <div className="mt-2">
+                      <p className="text-[10px] font-semibold uppercase text-muted">Raw Provider Response:</p>
+                      <pre className="mt-1 max-h-44 overflow-y-auto border border-line bg-card p-2 text-[10px] font-mono leading-snug text-ink whitespace-pre-wrap break-all">
+                        {errObj.debugInfo.responseBody}
+                      </pre>
+                    </div>
+                  ) : errObj.detail ? (
+                    <div className="mt-2">
+                      <p className="text-[10px] font-semibold uppercase text-muted">Detail:</p>
+                      <pre className="mt-1 max-h-44 overflow-y-auto border border-line bg-card p-2 text-[10px] font-mono leading-snug text-ink whitespace-pre-wrap break-all">
+                        {errObj.detail}
+                      </pre>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
+
           {canRetry && (
-            <Button size="sm" className="mt-3" onClick={onRetry}>
-              Try again
-            </Button>
+            <div className="mt-3">
+              <Button size="sm" onClick={onRetry}>
+                Try again
+              </Button>
+            </div>
           )}
         </div>
       </Card>

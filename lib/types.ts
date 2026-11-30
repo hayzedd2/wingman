@@ -1,3 +1,5 @@
+import type { ProviderDebugInfo } from './errors';
+
 export type PresetId = 'cloudflare' | 'gemini' | 'groq' | 'openrouter' | 'custom';
 
 export type MessageRole = 'system' | 'user' | 'assistant';
@@ -5,6 +7,12 @@ export type MessageRole = 'system' | 'user' | 'assistant';
 export interface ChatMessage {
   role: MessageRole;
   content: string;
+}
+
+export interface AppError {
+  message: string;
+  detail?: string;
+  debugInfo?: ProviderDebugInfo;
 }
 
 export interface Settings {

@@ -4,6 +4,7 @@ import {
   errorForStatus,
   parseRetryAfter,
   rateLimitMessage,
+  type ProviderDebugInfo,
 } from './errors';
 import type { ChatMessage, ProviderConfig } from './types';
 
@@ -45,34 +46,136 @@ export function chatCompletionsUrl(baseUrl: string): string {
   }
 }
 
-function readContent(payload: unknown): string | null {
+export function extractPayloadError(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null;
-  const choices = (payload as { choices?: unknown }).choices;
-  if (!Array.isArray(choices) || choices.length === 0) return null;
-  const first = choices[0] as {
-    message?: { content?: unknown };
-    text?: unknown;
-  };
-  const content = first?.message?.content;
+  const obj = payload as Record<string, unknown>;
 
-  if (typeof content === 'string') {
-    const trimmed = content.trim();
-    return trimmed || null;
-  }
-  if (Array.isArray(content)) {
-    const joined = content
-      .map((part) => {
-        if (typeof part === 'string') return part;
-        if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
-          return (part as { text: string }).text;
+  // Cloudflare errors array: { success: false, errors: [{ message: "...", code: ... }] }
+  if (Array.isArray(obj.errors) && obj.errors.length > 0) {
+    const messages = obj.errors
+      .map((err) => {
+        if (typeof err === 'string') return err;
+        if (err && typeof err === 'object') {
+          const e = err as Record<string, unknown>;
+          return typeof e.message === 'string' ? e.message : JSON.stringify(e);
         }
         return '';
       })
-      .join('')
-      .trim();
-    return joined || null;
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join('; ');
   }
-  if (typeof first?.text === 'string' && first.text.trim()) return first.text.trim();
+
+  // Standard OpenAI error object: { error: { message: "...", type: "..." } } or { error: "..." }
+  if (obj.error) {
+    if (typeof obj.error === 'string') return obj.error;
+    if (typeof obj.error === 'object') {
+      const e = obj.error as Record<string, unknown>;
+      if (typeof e.message === 'string') return e.message;
+      return JSON.stringify(e);
+    }
+  }
+
+  // Message field: { message: "..." } if success is explicitly false
+  if (obj.success === false && typeof obj.message === 'string') {
+    return obj.message;
+  }
+
+  // Safety filter or length finish reason
+  const choices = Array.isArray(obj.choices)
+    ? obj.choices
+    : (obj.result as Record<string, unknown> | undefined)?.choices;
+  if (Array.isArray(choices) && choices.length > 0) {
+    const finishReason = (choices[0] as { finish_reason?: unknown })?.finish_reason;
+    if (finishReason === 'content_filter') {
+      return 'The provider’s content safety filter blocked the response.';
+    }
+  }
+
+  return null;
+}
+
+export function readContent(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const obj = payload as Record<string, unknown>;
+
+  // 1. Direct choices (OpenAI format)
+  let choices = obj.choices;
+
+  // 2. Wrapped result choices (Cloudflare / proxy wrapped OpenAI)
+  if (!Array.isArray(choices) && obj.result && typeof obj.result === 'object') {
+    choices = (obj.result as Record<string, unknown>).choices;
+  }
+
+  if (Array.isArray(choices) && choices.length > 0) {
+    const first = choices[0] as {
+      message?: { content?: unknown; refusal?: unknown };
+      text?: unknown;
+      delta?: { content?: unknown };
+    };
+
+    const content = first?.message?.content ?? first?.delta?.content ?? first?.message?.refusal;
+
+    if (typeof content === 'string') {
+      const trimmed = content.trim();
+      if (trimmed) return trimmed;
+    }
+
+    if (Array.isArray(content)) {
+      const joined = content
+        .map((part) => {
+          if (typeof part === 'string') return part;
+          if (part && typeof part === 'object') {
+            const p = part as Record<string, unknown>;
+            if (typeof p.text === 'string') return p.text;
+            if (typeof p.content === 'string') return p.content;
+          }
+          return '';
+        })
+        .join('')
+        .trim();
+      if (joined) return joined;
+    }
+
+    if (typeof first?.text === 'string' && first.text.trim()) {
+      return first.text.trim();
+    }
+  }
+
+  // 3. Cloudflare native format: { result: { response: "..." } } or { response: "..." }
+  if (obj.result && typeof obj.result === 'object') {
+    const res = (obj.result as Record<string, unknown>).response;
+    if (typeof res === 'string' && res.trim()) return res.trim();
+  }
+  if (typeof obj.response === 'string' && obj.response.trim()) {
+    return obj.response.trim();
+  }
+
+  // 4. Direct result string: { result: "..." }
+  if (typeof obj.result === 'string' && obj.result.trim()) {
+    return obj.result.trim();
+  }
+
+  // 5. Gemini native format: { candidates: [{ content: { parts: [{ text: "..." }] } }] }
+  if (Array.isArray(obj.candidates) && obj.candidates.length > 0) {
+    const cand = obj.candidates[0] as Record<string, unknown>;
+    const cContent = cand?.content as Record<string, unknown> | undefined;
+    if (Array.isArray(cContent?.parts) && cContent.parts.length > 0) {
+      const text = cContent.parts
+        .map((part) => (typeof (part as { text?: unknown })?.text === 'string' ? (part as { text: string }).text : ''))
+        .join('')
+        .trim();
+      if (text) return text;
+    }
+  }
+
+  // 6. Output text / text field: { output_text: "..." } or { output: "..." }
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  if (typeof obj.output === 'string' && obj.output.trim()) {
+    return obj.output.trim();
+  }
+
   return null;
 }
 
@@ -178,14 +281,29 @@ export class OpenAICompatibleProvider implements Provider {
           throw new ProviderError(
             'network',
             'Could not reach the provider. Check your internet connection and base URL.',
-            { cause: error },
+            {
+              cause: error,
+              debugInfo: {
+                url,
+                model,
+                requestBody: body,
+              },
+            },
           );
         }
 
+        const rawBody = await response.text().catch(() => '');
+        const debugInfo: ProviderDebugInfo = {
+          url,
+          model,
+          status: response.status,
+          responseBody: rawBody,
+          requestBody: body,
+        };
+
         if (!response.ok) {
-          const rawBody = await response.text().catch(() => '');
           const retryAfter = parseRetryAfter(response.headers.get('retry-after'));
-          const providerError = errorForStatus(response.status, rawBody, retryAfter);
+          const providerError = errorForStatus(response.status, rawBody, retryAfter, debugInfo);
 
           const retryable =
             providerError.kind === 'rate_limit' || providerError.kind === 'server';
@@ -201,6 +319,7 @@ export class OpenAICompatibleProvider implements Provider {
               status: response.status,
               retryAfterSeconds: retryAfter,
               detail: providerError.detail,
+              debugInfo,
             });
           }
           throw providerError;
@@ -208,10 +327,22 @@ export class OpenAICompatibleProvider implements Provider {
 
         let payload: unknown;
         try {
-          payload = await response.json();
+          payload = JSON.parse(rawBody);
         } catch (error) {
           throw new ProviderError('bad_response', 'The provider returned a response that was not JSON.', {
+            status: response.status,
             cause: error,
+            detail: rawBody.slice(0, 300),
+            debugInfo,
+          });
+        }
+
+        const payloadError = extractPayloadError(payload);
+        if (payloadError) {
+          throw new ProviderError('bad_request', `Provider returned an error: ${payloadError}`, {
+            status: response.status,
+            detail: payloadError,
+            debugInfo,
           });
         }
 
@@ -220,6 +351,11 @@ export class OpenAICompatibleProvider implements Provider {
           throw new ProviderError(
             'bad_response',
             'The provider returned no answer text. Check that the model name is correct.',
+            {
+              status: response.status,
+              detail: rawBody.slice(0, 300),
+              debugInfo,
+            },
           );
         }
         return content;
