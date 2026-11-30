@@ -1,5 +1,23 @@
 # Wingman
 
+<!-- shot:start -->
+[![Index](docs/screenshots/01-index.jpg)](http://127.0.0.1:8787/)
+
+**Quick Suggestions and Answers**
+
+![Quick Suggestions and Answers](docs/screenshots/02-127.jpg)
+
+**Wingman configuration and settings**
+
+![Wingman configuration and settings](docs/screenshots/03-127-2.jpg)
+
+**Privacy first**
+
+![Privacy first](docs/screenshots/04-127-3.jpg)
+
+🔗 [Live demo](http://127.0.0.1:8787/)
+<!-- shot:end -->
+
 **Wingman** is a free, self-hostable, privacy-first AI companion built as a Chrome Side Panel extension (Manifest V3) to assist with job applications.
 
 It analyzes job postings, references your CV, and generates grounded, factual answers to application questions—without inventing qualifications, tracking your data, or sending your CV to any third-party backend servers.
