@@ -148,15 +148,17 @@ function organizationName(value: unknown): string {
 
 function descriptionFromPage(doc: Document): string {
   const jsonLd = readJsonLd(doc);
+  let jsonText = '';
   if (jsonLd && typeof jsonLd.description === 'string') {
-    const text = htmlToText(jsonLd.description);
-    if (text.length >= 40) return text;
+    jsonText = htmlToText(jsonLd.description);
+    if (jsonText.length >= 250) return jsonText;
   }
 
-  const meta = metaContent(doc, ['og:description', 'description', 'twitter:description']);
-  if (meta.length >= 120) return meta;
-
   const selectors = [
+    '[class*="job-content" i]',
+    '[id*="job-content" i]',
+    '[class*="jobContent" i]',
+    '[id*="jobContent" i]',
     '[class*="job-description" i]',
     '[id*="job-description" i]',
     '[data-testid*="job-description" i]',
@@ -165,10 +167,19 @@ function descriptionFromPage(doc: Document): string {
     '[id*="jobDescription" i]',
     '[class*="job-details" i]',
     '[id*="job-details" i]',
+    '[class*="job_details" i]',
+    '[class*="job_description" i]',
+    '[class*="description__text" i]',
+    '[class*="show-more-less-html" i]',
     '[class*="posting" i]',
+    '[class*="entry-content" i]',
+    '[class*="post-content" i]',
+    '[class*="post_content" i]',
     'article',
     'main',
     '[role="main"]',
+    '#content',
+    '.content',
   ];
 
   let best = '';
@@ -178,19 +189,33 @@ function descriptionFromPage(doc: Document): string {
       if (text.length > best.length && text.length <= 80_000) best = text;
     }
   }
+
   if (best.length >= 200) return best;
+
+  if (jsonText.length >= 40 && jsonText.length >= best.length) {
+    return jsonText;
+  }
 
   if (doc.body) {
     const clone = doc.body.cloneNode(true) as Element;
     clone
       .querySelectorAll(
-        'nav, footer, aside, header, script, style, noscript, svg, iframe, form, [aria-hidden="true"]',
+        'nav, footer, aside, header, script, style, noscript, svg, iframe, form, [aria-hidden="true"], [class*="nav" i], [class*="menu" i], [class*="footer" i]',
       )
       .forEach((node) => node.remove());
     const text = elementText(clone);
     if (text.length > best.length) best = text;
   }
-  return best.length >= 120 ? best : meta || best;
+
+  if (best.length >= 200) return best;
+
+  const meta = metaContent(doc, ['og:description', 'description', 'twitter:description']);
+
+  if (meta.length > best.length) {
+    return meta;
+  }
+
+  return best || jsonText || meta;
 }
 
 function cleanTitle(value: string): string {

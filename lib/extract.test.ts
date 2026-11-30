@@ -73,6 +73,18 @@ describe('extractJobFromHtml', () => {
     expect(job.description).toContain('product design role');
   });
 
+  it('prefers full DOM content over a short meta description snippet', () => {
+    const fullJob = 'Today Digital is looking for a Graduate Front-End Web Developer. '.repeat(10);
+    const html = page(
+      `<h1>Graduate Front-End Web Developer</h1>
+       <div class="job-content"><p>${fullJob}</p></div>`,
+      '<meta name="description" content="Graduate email marketing job in Manchester. Full-time, in-office role with HubSpot and Apollo.io training, private healthcare and a 4-day work week.">',
+    );
+    const job = extractJobFromHtml(html, { url: 'https://todaydigital.com/job/graduate-front-end-web-developer/' });
+    expect(job.description).toContain('Graduate Front-End Web Developer');
+    expect(job.description).not.toContain('email marketing');
+  });
+
   it('caps a huge description', () => {
     const html = page(`<div class="job-description">${'x'.repeat(30_000)}</div>`);
     const job = extractJobFromHtml(html, { url: 'https://example.com/job/4' });
