@@ -6,7 +6,7 @@ export const REFUSAL = 'Not mentioned in the posting, check with the company.';
 export const CV_CHAR_LIMIT = 8_000;
 export const JOB_CHAR_LIMIT = 12_000;
 export const QUESTION_CHAR_LIMIT = 800;
-export const MAX_OUTPUT_TOKENS = 700;
+export const MAX_OUTPUT_TOKENS = 2_500;
 
 const SYSTEM_PROMPT = `You are Wingman, a careful assistant inside a Chrome side panel. You help one person with one job application.
 

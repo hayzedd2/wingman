@@ -162,6 +162,30 @@ describe('OpenAICompatibleProvider', () => {
     expect(error.debugInfo?.responseBody).toContain('Model');
   });
 
+  it('detects reasoning model running out of tokens with finish_reason length and null content', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        choices: [
+          {
+            finish_reason: 'length',
+            message: {
+              role: 'assistant',
+              content: null,
+              reasoning: 'We need to answer...',
+            },
+          },
+        ],
+      }),
+    );
+    const caught = await makeProvider()
+      .generate(messages, { fetchImpl: fetchImpl as unknown as typeof fetch })
+      .catch((e: unknown) => e);
+
+    expect(caught).toBeInstanceOf(ProviderError);
+    const error = caught as ProviderError;
+    expect(error.message).toContain('ran out of tokens while generating internal thoughts');
+  });
+
   it('rejects an incomplete configuration before making a request', async () => {
     const fetchImpl = vi.fn();
     await expect(

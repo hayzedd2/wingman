@@ -25,7 +25,7 @@ export interface Provider {
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_ATTEMPTS = 3;
 const MAX_INLINE_WAIT_SECONDS = 30;
-const DEFAULT_MAX_TOKENS = 700;
+const DEFAULT_MAX_TOKENS = 2_500;
 
 export function chatCompletionsUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
@@ -85,9 +85,28 @@ export function extractPayloadError(payload: unknown): string | null {
     ? obj.choices
     : (obj.result as Record<string, unknown> | undefined)?.choices;
   if (Array.isArray(choices) && choices.length > 0) {
-    const finishReason = (choices[0] as { finish_reason?: unknown })?.finish_reason;
+    const first = choices[0] as {
+      finish_reason?: unknown;
+      message?: {
+        content?: unknown;
+        reasoning?: unknown;
+        reasoning_content?: unknown;
+      };
+    };
+    const finishReason = first?.finish_reason;
     if (finishReason === 'content_filter') {
       return 'The provider’s content safety filter blocked the response.';
+    }
+    const hasContent =
+      typeof first?.message?.content === 'string' && first.message.content.trim().length > 0;
+    const hasReasoning = Boolean(
+      first?.message?.reasoning || first?.message?.reasoning_content,
+    );
+    if (finishReason === 'length' && !hasContent) {
+      if (hasReasoning) {
+        return 'The model ran out of tokens while generating internal thoughts (reasoning). Max tokens has been increased to allow full answers.';
+      }
+      return 'The provider reached the maximum token limit before generating the answer.';
     }
   }
 
@@ -108,9 +127,15 @@ export function readContent(payload: unknown): string | null {
 
   if (Array.isArray(choices) && choices.length > 0) {
     const first = choices[0] as {
-      message?: { content?: unknown; refusal?: unknown };
+      message?: {
+        content?: unknown;
+        refusal?: unknown;
+        reasoning?: unknown;
+        reasoning_content?: unknown;
+      };
       text?: unknown;
       delta?: { content?: unknown };
+      finish_reason?: unknown;
     };
 
     const content = first?.message?.content ?? first?.delta?.content ?? first?.message?.refusal;
@@ -138,6 +163,12 @@ export function readContent(payload: unknown): string | null {
 
     if (typeof first?.text === 'string' && first.text.trim()) {
       return first.text.trim();
+    }
+
+    // If content is null but reasoning completed with 'stop'
+    const reasoning = first?.message?.reasoning ?? first?.message?.reasoning_content;
+    if (typeof reasoning === 'string' && reasoning.trim() && first?.finish_reason === 'stop') {
+      return reasoning.trim();
     }
   }
 
