@@ -1,7 +1,7 @@
 # Wingman
 
 <!-- shot:start -->
-[![Index](docs/screenshots/01-index.jpg)](http://127.0.0.1:8787/)
+![Index](docs/screenshots/01-index.jpg)
 
 **Quick Suggestions and Answers**
 
@@ -15,7 +15,6 @@
 
 ![Privacy first](docs/screenshots/04-127-3.jpg)
 
-🔗 [Live demo](http://127.0.0.1:8787/)
 <!-- shot:end -->
 
 **Wingman** is a free, self-hostable, privacy-first AI companion built as a Chrome Side Panel extension (Manifest V3) to assist with job applications.
