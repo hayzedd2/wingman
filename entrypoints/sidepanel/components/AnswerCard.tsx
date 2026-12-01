@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Answer, AppError } from '../../../lib/types';
-import { copyText } from '../../../lib/clipboard';
+import { copyRichText, copyText } from '../../../lib/clipboard';
+import { renderedText } from '../../../lib/markdown';
+import Markdown from './Markdown';
 import { Button, Card, InlineError, Pill, SectionLabel, Spinner } from './ui';
 
 interface AnswerCardProps {
@@ -24,6 +26,7 @@ export default function AnswerCard({
   const [copyError, setCopyError] = useState<string | null>(null);
   const [showDebug, setShowDebug] = useState(false);
   const [copiedDebug, setCopiedDebug] = useState(false);
+  const answerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!copied) return;
@@ -35,7 +38,12 @@ export default function AnswerCard({
     if (!answer) return;
     setCopyError(null);
     try {
-      await copyText(answer.text);
+      const element = answerRef.current;
+      if (element) {
+        await copyRichText(element.innerHTML, renderedText(element));
+      } else {
+        await copyText(answer.text);
+      }
       setCopied(true);
     } catch {
       setCopyError('Could not copy automatically. Select the text and copy it manually.');
@@ -204,9 +212,11 @@ export default function AnswerCard({
         </div>
       </div>
 
-      <div className="mt-3 whitespace-pre-wrap break-words border border-line bg-paper/40 p-3 text-[13px] leading-relaxed text-ink">
-        {answer.text}
-      </div>
+      <Markdown
+        text={answer.text}
+        containerRef={answerRef}
+        className="mt-3 border border-line bg-paper/40 p-3"
+      />
 
       {copyError && <InlineError>{copyError}</InlineError>}
 
