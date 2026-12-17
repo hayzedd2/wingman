@@ -94,6 +94,7 @@ Wingman uses an OpenAI-compatible REST interface (`/v1/chat/completions`). Any p
 * **Custom Questions**: Ask custom questions (e.g. *"Does this role require on-call shifts?"* or *"Draft an answer to: Why Northwind Labs?"*).
 * **Selected Text as Question**: Highlight any question on an application form and send it directly to Wingman.
 * **One-Click Copy**: Instant clipboard copying with feedback.
+* **Quick Profile Links**: Save your LinkedIn, GitHub, and portfolio URLs in Settings. Small tabs in the panel copy a saved link in one click (or open it in a new tab).
 * **Minimalist Utility UI**: High-density layout without rounded corners or decorative icon clutter.
 
 ---
@@ -175,13 +176,15 @@ wingman/
 │       │   ├── CvCard.tsx       # CV upload & file parsing
 │       │   ├── JobCard.tsx      # Job extraction preview & selection capture
 │       │   ├── PrivacyNotice.tsx# Provider privacy notice
-│       │   ├── SettingsView.tsx # Provider configuration & connection testing
+│       │   ├── ProfileLinksBar.tsx # Saved profile links (copy/open tabs)
+│       │   ├── SettingsView.tsx # Provider configuration, quick links & testing
 │       │   └── ui.tsx           # Base components (Button, Card, Pill, Spinner)
 │       └── style.css            # Tailwind CSS 4 theme & layout styles
 ├── lib/
 │   ├── cv.ts                    # PDF/text file parsing helpers
 │   ├── errors.ts                # HTTP status handling & exponential backoff
 │   ├── extract.ts               # Active tab DOM & JSON-LD extraction
+│   ├── links.ts                 # Profile link validation & normalization
 │   ├── permissions.ts           # Chrome permission origin matching
 │   ├── presets.ts               # AI provider definitions & documentation links
 │   ├── prompts.ts               # Strict system prompt & template construction

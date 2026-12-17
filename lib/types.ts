@@ -59,3 +59,7 @@ export interface ProviderConfig {
   model: string;
   apiKey: string;
 }
+
+export type ProfileLinkId = 'linkedin' | 'github' | 'portfolio';
+
+export type ProfileLinks = Record<ProfileLinkId, string>;

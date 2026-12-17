@@ -1,10 +1,12 @@
 import { DEFAULT_PRESET_ID, getPreset } from './presets';
-import type { CvRecord, JobSnapshot, PresetId, Settings } from './types';
+import { normalizeProfileLinks } from './links';
+import type { CvRecord, JobSnapshot, PresetId, ProfileLinks, Settings } from './types';
 
 const SETTINGS_KEY = 'wingman.settings.v1';
 const CV_KEY = 'wingman.cv.v1';
 const JOB_KEY = 'wingman.job.v1';
 const LAST_ANSWER_KEY = 'wingman.lastAnswer.v1';
+const LINKS_KEY = 'wingman.links.v1';
 
 export function defaultSettings(): Settings {
   const preset = getPreset(DEFAULT_PRESET_ID);
@@ -107,4 +109,13 @@ export async function saveLastAnswer(answer: import('./types').Answer): Promise<
 
 export async function clearLastAnswer(): Promise<void> {
   await chrome.storage.local.remove(LAST_ANSWER_KEY);
+}
+
+export async function loadProfileLinks(): Promise<ProfileLinks> {
+  const stored = await chrome.storage.local.get(LINKS_KEY);
+  return normalizeProfileLinks(stored[LINKS_KEY]);
+}
+
+export async function saveProfileLinks(links: ProfileLinks): Promise<void> {
+  await chrome.storage.local.set({ [LINKS_KEY]: links });
 }

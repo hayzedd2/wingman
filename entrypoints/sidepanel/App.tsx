@@ -5,12 +5,15 @@ import {
   loadCv,
   loadJob,
   loadLastAnswer,
+  loadProfileLinks,
   loadSettings,
   saveCv,
   saveJob,
   saveLastAnswer,
+  saveProfileLinks,
   saveSettings,
 } from '../../lib/storage';
+import { emptyProfileLinks } from '../../lib/links';
 import { getPreset } from '../../lib/presets';
 import { parseCvFile } from '../../lib/cv';
 import { captureActiveJob } from '../../lib/extract';
@@ -28,6 +31,7 @@ import type {
   AppError,
   CvRecord,
   JobSnapshot,
+  ProfileLinks,
   Settings,
 } from '../../lib/types';
 import AnswerCard from './components/AnswerCard';
@@ -35,6 +39,7 @@ import AskPanel from './components/AskPanel';
 import CvCard from './components/CvCard';
 import JobCard from './components/JobCard';
 import PrivacyNotice from './components/PrivacyNotice';
+import ProfileLinksBar from './components/ProfileLinksBar';
 import SettingsView from './components/SettingsView';
 import { Button, Card, InlineError, SectionLabel } from './components/ui';
 
@@ -48,6 +53,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [cv, setCv] = useState<CvRecord | null>(null);
   const [job, setJob] = useState<JobSnapshot | null>(null);
+  const [links, setLinks] = useState<ProfileLinks>(emptyProfileLinks);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [view, setView] = useState<'main' | 'settings'>('main');
 
@@ -66,13 +72,14 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadSettings(), loadCv(), loadJob(), loadLastAnswer()])
-      .then(([storedSettings, storedCv, storedJob, storedAnswer]) => {
+    Promise.all([loadSettings(), loadCv(), loadJob(), loadLastAnswer(), loadProfileLinks()])
+      .then(([storedSettings, storedCv, storedJob, storedAnswer, storedLinks]) => {
         if (cancelled) return;
         setSettings(storedSettings);
         setCv(storedCv);
         setJob(storedJob);
         setAnswer(storedAnswer);
+        setLinks(storedLinks);
         setReady(true);
       })
       .catch((error: unknown) => {
@@ -166,6 +173,11 @@ export default function App() {
     await saveSettings(next);
     setSettings(next);
     setView('main');
+  }
+
+  async function handleSaveLinks(next: ProfileLinks) {
+    await saveProfileLinks(next);
+    setLinks(next);
   }
 
   async function clearAnswer() {
@@ -322,7 +334,13 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-[560px] flex-1 space-y-4 px-4 py-4">
         {view === 'settings' ? (
-          <SettingsView settings={settings} onSave={handleSaveSettings} onBack={() => setView('main')} />
+          <SettingsView
+            settings={settings}
+            links={links}
+            onSave={handleSaveSettings}
+            onSaveLinks={handleSaveLinks}
+            onBack={() => setView('main')}
+          />
         ) : (
           <>
             <PrivacyNotice
@@ -344,6 +362,8 @@ export default function App() {
                 </Button>
               </Card>
             )}
+
+            <ProfileLinksBar links={links} />
 
             <CvCard
               cv={cv}

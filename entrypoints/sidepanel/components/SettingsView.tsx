@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import type { PresetId, Settings } from '../../../lib/types';
+import type { PresetId, ProfileLinks, Settings } from '../../../lib/types';
 import { PRESETS, getPreset } from '../../../lib/presets';
+import { PROFILE_LINK_FIELDS, validateProfileLinks } from '../../../lib/links';
 import { errorMessage, ProviderError, type ProviderDebugInfo } from '../../../lib/errors';
 import { friendlyOrigin, requestApiPermission } from '../../../lib/permissions';
 import { createProvider } from '../../../lib/provider';
@@ -8,7 +9,9 @@ import { Button, Card, InlineError, SectionLabel, Spinner, cn } from './ui';
 
 interface SettingsViewProps {
   settings: Settings;
+  links: ProfileLinks;
   onSave: (next: Settings) => Promise<void>;
+  onSaveLinks: (next: ProfileLinks) => Promise<void>;
   onBack: () => void;
 }
 
@@ -40,11 +43,12 @@ function validate(settings: Settings): string | null {
   return null;
 }
 
-export default function SettingsView({ settings, onSave, onBack }: SettingsViewProps) {
+export default function SettingsView({ settings, links, onSave, onSaveLinks, onBack }: SettingsViewProps) {
   const [draft, setDraft] = useState<Settings>({
     ...settings,
     acknowledgedWarnings: { ...settings.acknowledgedWarnings },
   });
+  const [linkDraft, setLinkDraft] = useState<ProfileLinks>({ ...links });
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -52,6 +56,9 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
   const [testing, setTesting] = useState(false);
   const [testDebug, setTestDebug] = useState<ProviderDebugInfo | null>(null);
   const [showTestDebug, setShowTestDebug] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkStatus, setLinkStatus] = useState<string | null>(null);
+  const [linksSaving, setLinksSaving] = useState(false);
 
   const preset = getPreset(draft.presetId);
 
@@ -99,6 +106,32 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
       setError(errorMessage(caught));
     } finally {
       setSaving(false);
+    }
+  }
+
+  function updateLink(id: keyof ProfileLinks, value: string) {
+    setLinkDraft((current) => ({ ...current, [id]: value }));
+    setLinkError(null);
+    setLinkStatus(null);
+  }
+
+  async function handleSaveLinks() {
+    const { links: cleaned, error: problem } = validateProfileLinks(linkDraft);
+    if (problem) {
+      setLinkError(problem);
+      setLinkStatus(null);
+      return;
+    }
+    setLinkError(null);
+    setLinksSaving(true);
+    try {
+      await onSaveLinks(cleaned);
+      setLinkDraft(cleaned);
+      setLinkStatus('Links saved. Click a tab in Wingman to copy one.');
+    } catch (caught) {
+      setLinkError(errorMessage(caught));
+    } finally {
+      setLinksSaving(false);
     }
   }
 
@@ -343,6 +376,49 @@ export default function SettingsView({ settings, onSave, onBack }: SettingsViewP
             Cancel
           </Button>
         </div>
+      </Card>
+
+      <Card>
+        <SectionLabel>Quick links</SectionLabel>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          Save your profile links once. Tabs appear in Wingman so you can copy a link without
+          opening the site. Leave a field blank to hide that tab.
+        </p>
+
+        {PROFILE_LINK_FIELDS.map((field) => (
+          <div key={field.id}>
+            <label htmlFor={`profile-link-${field.id}`} className="mt-3 block text-xs font-medium text-ink">
+              {field.label}
+            </label>
+            <input
+              id={`profile-link-${field.id}`}
+              type="url"
+              value={linkDraft[field.id]}
+              onChange={(event) => updateLink(field.id, event.target.value)}
+              placeholder={field.placeholder}
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="none"
+              className={inputClass}
+            />
+          </div>
+        ))}
+
+        {linkError && <InlineError>{linkError}</InlineError>}
+        {linkStatus && (
+          <p className="mt-3 border border-accent/25 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-accent-dark">
+            {linkStatus}
+          </p>
+        )}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="primary" onClick={handleSaveLinks} disabled={linksSaving}>
+            {linksSaving ? 'Saving…' : 'Save links'}
+          </Button>
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-muted">
+          Links stay on this device in <code className="border border-line bg-paper px-1">chrome.storage.local</code>.
+        </p>
       </Card>
 
       <p className="px-1 text-[11px] leading-relaxed text-muted">
