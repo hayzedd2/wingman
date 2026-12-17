@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import type { JobSnapshot } from '../../../lib/types';
+import { copyText } from '../../../lib/clipboard';
 import { Button, Card, InlineError, Pill, SectionLabel, Spinner, cn } from './ui';
 
 interface JobCardProps {
@@ -27,6 +28,25 @@ export default function JobCard({
   onUseSelection,
 }: JobCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const [copiedDescription, setCopiedDescription] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!copiedDescription) return;
+    const timer = setTimeout(() => setCopiedDescription(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copiedDescription]);
+
+  async function handleCopyDescription() {
+    if (!job?.description) return;
+    setCopyError(null);
+    try {
+      await copyText(job.description);
+      setCopiedDescription(true);
+    } catch {
+      setCopyError('Could not copy the description.');
+    }
+  }
 
   return (
     <Card>
@@ -76,9 +96,30 @@ export default function JobCard({
           )}
 
           <div className="mt-3 border border-line bg-paper/50 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Description
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                Description
+              </p>
+              {job.description && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyDescription()}
+                  title={copiedDescription ? 'Copied' : 'Copy description'}
+                  aria-label="Copy job description"
+                  className={cn(
+                    'inline-flex items-center gap-1 text-[11px] font-medium transition-colors',
+                    copiedDescription ? 'text-accent-dark' : 'text-accent hover:underline',
+                  )}
+                >
+                  {copiedDescription ? (
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {copiedDescription ? 'Copied' : 'Copy'}
+                </button>
+              )}
+            </div>
             <div
               className={cn(
                 'mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-ink/80',
@@ -104,6 +145,7 @@ export default function JobCard({
                 )}
               </button>
             )}
+            {copyError && <p className="mt-2 text-[11px] text-warm">{copyError}</p>}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
